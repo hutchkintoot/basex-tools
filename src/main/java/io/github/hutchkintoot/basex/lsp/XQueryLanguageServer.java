@@ -256,7 +256,11 @@ public final class XQueryLanguageServer implements LanguageServer, LanguageClien
             pending.remove(uri);
             validate(uri);
             for (URI imp : ws.importersTransitive(uri)) {
-                if (ws.openText(imp) != null && !pending.containsKey(imp)) validate(imp);
+                // skip an importer only if its own validation is still to come: it will see this change.
+                // A finished one may still be in the map: with no delay, a task can run before put() below.
+                // The scheduler has one thread, so a future that is not done has not started.
+                ScheduledFuture<?> next = pending.get(imp);
+                if (ws.openText(imp) != null && (next == null || next.isDone())) validate(imp);
             }
         }, delayMs, TimeUnit.MILLISECONDS));
     }
