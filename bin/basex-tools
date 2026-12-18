@@ -1,0 +1,27 @@
+#!/bin/sh
+# Launcher for basex-tools: basex-tools lsp | version
+#
+# Which jar it runs:
+#   1. $BASEX_TOOLS_JAR, if set.
+#   2. A jar next to this script (basex-tools-VERSION-all.jar or basex-tools.jar).
+#   3. Otherwise ~/.local/share/basex-tools/basex-tools.jar (make install).
+#
+# Which BaseX it uses (the jar finds it itself): $BASEX_HOME, else the installation
+# that the basex command on the PATH belongs to.
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+
+if [ -n "${BASEX_TOOLS_JAR:-}" ]; then
+  jar=$BASEX_TOOLS_JAR
+else
+  here=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+  jar=
+  for j in "$here"/basex-tools*-all.jar "$here"/basex-tools.jar "$data/basex-tools/basex-tools.jar"; do
+    [ -f "$j" ] && { jar=$j; break; }
+  done
+fi
+
+if [ -z "$jar" ]; then
+  echo "basex-tools: cannot find basex-tools.jar. Install it in $data/basex-tools/ or set BASEX_TOOLS_JAR." >&2
+  exit 2
+fi
+exec "${JAVA:-java}" ${BASEX_TOOLS_JVM_OPTS:--Xss8m -XX:+UseSerialGC} -jar "$jar" "$@"

@@ -1,0 +1,23 @@
+Third-party software
+====================
+
+basex-tools is MIT licensed (see LICENSE). The runnable jar (basex-tools-VERSION-all.jar)
+also contains the following libraries, unmodified, under their own licences. The plain
+library jar contains none of them; Maven resolves them as ordinary dependencies.
+The licence texts are in licenses/ (in the jars: META-INF/basex-tools/licenses/).
+
+BaseX is not included. basex-tools loads the BaseX installation on your machine at run time.
+
+Eclipse LSP4J 1.0.0 (org.eclipse.lsp4j, .jsonrpc)
+  Copyright Eclipse Foundation and others
+  Eclipse Public License 2.0 or Eclipse Distribution License 1.0 (BSD-3-Clause),
+  at your option (licenses/LSP4J-EPL-2.0-OR-EDL-1.0.txt)
+  Source code: https://github.com/eclipse-lsp4j/lsp4j
+
+Gson 2.15.0 (com.google.code.gson:gson)
+  Copyright Google LLC
+  Apache License 2.0 (licenses/Apache-2.0.txt)
+
+Error Prone annotations 2.50.0 (com.google.errorprone:error_prone_annotations)
+  Copyright Google LLC
+  Apache License 2.0 (licenses/Apache-2.0.txt)
