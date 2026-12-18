@@ -135,4 +135,27 @@ class CompleterTest {
         LspUtil.toPlainText(greet);
         assertEquals("x:greet($name)", greet.getTextEdit().getLeft().getNewText());
     }
+
+    @Test
+    void databaseNamesAndPaths() throws Exception {
+        var ctx = env.context();
+        new org.basex.core.cmd.CreateDB("bt-books", "<a/>").execute(ctx);
+        new org.basex.core.cmd.Put("x/y/one.xml", "<b/>").execute(ctx);
+        new org.basex.core.cmd.Put("x/two.xml", "<c/>").execute(ctx);
+        new org.basex.core.cmd.Close().execute(ctx);
+        try {
+            completer = new Completer(ws, new ModuleIndex(ws, env), Builtins.get(),
+                    new io.github.hutchkintoot.basex.core.Databases(ctx), m -> null);
+            assertTrue(labels("db:get('bt-|')").contains("bt-books"));
+            assertTrue(labels("declare namespace d = 'http://basex.org/modules/db'; d:list(\"|\")").contains("bt-books"), "by namespace, not prefix");
+            assertEquals(List.of("bt-books.xml", "x/"), labels("db:get('bt-books', '|')").stream().sorted().toList());
+            List<CompletionItem> sub = items("db:get('bt-books', 'x/|')");
+            assertEquals(List.of("two.xml", "y/"), sub.stream().map(CompletionItem::getLabel).toList().stream().sorted().toList());
+            assertEquals(List.of(), items("db:get('bt-books', ('|'))"), "not a plain literal argument");
+            assertEquals(List.of(), items("concat(db:get('bt-books', 'x'), '|')"), "not an argument of db:get");
+            assertEquals(List.of(), items("upper-case('|')"));
+        } finally {
+            new org.basex.core.cmd.DropDB("bt-books").execute(ctx);
+        }
+    }
 }

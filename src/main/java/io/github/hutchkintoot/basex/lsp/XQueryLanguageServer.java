@@ -4,7 +4,9 @@ import com.google.gson.JsonObject;
 import io.github.hutchkintoot.basex.Cli;
 import io.github.hutchkintoot.basex.core.BaseXEnv;
 import io.github.hutchkintoot.basex.core.Builtins;
+import io.github.hutchkintoot.basex.core.Databases;
 import io.github.hutchkintoot.basex.core.Occurrences;
+import io.github.hutchkintoot.basex.core.RunConfig;
 import io.github.hutchkintoot.basex.core.Resolver;
 import io.github.hutchkintoot.basex.core.ModuleIndex;
 import io.github.hutchkintoot.basex.core.Validator;
@@ -92,7 +94,11 @@ public final class XQueryLanguageServer implements LanguageServer, LanguageClien
         index = new ModuleIndex(ws, env);
         resolver = new Resolver(index, Builtins.get(), validator::varLinks);
         occurrences = new Occurrences(ws, resolver);
-        completer = new Completer(ws, index, Builtins.get());
+        boolean dbCompletion = true;
+        if (params.getInitializationOptions() instanceof JsonObject o && o.has("databaseCompletion")) {
+            dbCompletion = o.get("databaseCompletion").getAsBoolean();
+        }
+        completer = new Completer(ws, index, Builtins.get(), dbCompletion ? new Databases(env.context()) : null, this::serverFor);
         snippetSupport = snippetSupport(params.getCapabilities());
         if (params.getInitializationOptions() instanceof JsonObject o) {
             if (o.has("validateDelayMs")) validateDelayMs = o.get("validateDelayMs").getAsInt();
@@ -110,6 +116,33 @@ public final class XQueryLanguageServer implements LanguageServer, LanguageClien
         caps.setRenameProvider(new RenameOptions(true));
         ServerInfo info = new ServerInfo("basex-tools", Cli.VERSION + " (BaseX " + org.basex.util.Prop.VERSION + ")");
         return CompletableFuture.completedFuture(new InitializeResult(caps, info));
+    }
+
+    private record ConfigAt(long at, RunConfig config) {}
+    private final Map<Path, ConfigAt> configs = new ConcurrentHashMap<>();
+
+    /** The BaseX server configured for a module's project (.basex-tools/config.json), or null. */
+    private RunConfig.Server serverFor(Module m) {
+        Path dir;
+        try {
+            dir = Path.of(m.uri).getParent();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (dir == null) return null;
+        long now = System.currentTimeMillis();
+        ConfigAt c = configs.get(dir);
+        if (c == null || now - c.at > 5_000) {
+            RunConfig config = null;
+            try {
+                config = RunConfig.find(dir);
+            } catch (RunConfig.ConfigException e) {
+                if (client != null) client.logMessage(new MessageParams(MessageType.Warning, e.getMessage()));
+            }
+            c = new ConfigAt(now, config);
+            configs.put(dir, c);
+        }
+        return c.config == null ? null : c.config.server;
     }
 
     /** Whether the client accepts snippet completions (placeholders like {@code $1}). */

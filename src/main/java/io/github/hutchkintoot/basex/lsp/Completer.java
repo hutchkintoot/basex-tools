@@ -1,6 +1,9 @@
 package io.github.hutchkintoot.basex.lsp;
 
 import io.github.hutchkintoot.basex.core.Builtins;
+import io.github.hutchkintoot.basex.core.Databases;
+import io.github.hutchkintoot.basex.core.QName;
+import io.github.hutchkintoot.basex.core.RunConfig;
 import io.github.hutchkintoot.basex.core.ModuleIndex;
 import io.github.hutchkintoot.basex.core.ModuleIndex.Def;
 import io.github.hutchkintoot.basex.core.Scope;
@@ -40,10 +43,24 @@ final class Completer {
     private final ModuleIndex index;
     private final Builtins builtins;
 
+    private final Databases databases;
+    private final java.util.function.Function<Module, RunConfig.Server> serverFor;
+
     Completer(Workspace ws, ModuleIndex index, Builtins builtins) {
+        this(ws, index, builtins, null, m -> null);
+    }
+
+    /**
+     * @param databases  where database names and resource paths come from; null for none
+     * @param serverFor  the BaseX server a module's project is configured with, or null for local databases
+     */
+    Completer(Workspace ws, ModuleIndex index, Builtins builtins, Databases databases,
+              java.util.function.Function<Module, RunConfig.Server> serverFor) {
         this.ws = ws;
         this.index = index;
         this.builtins = builtins;
+        this.databases = databases;
+        this.serverFor = serverFor;
     }
 
     List<CompletionItem> complete(Module m, int offset) {
@@ -320,7 +337,74 @@ final class Completer {
         if (prev != null && (prev.isName("at") || prev.is(","))) {
             for (XqModule.Import imp : m.xq.imports) if (imp.start() < t.start() && t.start() < imp.end()) return locations(m, imp, t);
         }
-        return List.of();
+        return databaseArgument(m, t, offset);
+    }
+
+    // ------------------------------------------------------------------ databases
+
+    /** Names of a built-in function's parameters that take a database name, and a path in it. */
+    private static final Set<String> DATABASE_PARAMS = Set.of("database");
+    private static final Set<String> PATH_PARAMS = Set.of("path", "source", "target", "dir");
+
+    /** Database names, or resource paths, in a string argument of a built-in function such as db:get. */
+    private List<CompletionItem> databaseArgument(Module m, Token t, int offset) {
+        if (databases == null || offset <= t.start()) return List.of();
+        List<Token> code = m.xq.code;
+        int k = code.indexOf(t);
+        if (k < 0) return List.of();
+        // the enclosing call: the unmatched '(' before the string, and the commas before it
+        int depth = 0, arg = 0, open = -1;
+        for (int i = k - 1; i >= 0 && open < 0; i--) {
+            Token x = code.get(i);
+            if (x.is(")") || x.is("]") || x.is("}")) depth++;
+            else if (x.is("(") || x.is("[") || x.is("{")) {
+                if (depth == 0) {
+                    if (!x.is("(")) return List.of();
+                    open = i;
+                } else depth--;
+            } else if (depth == 0 && x.is(",")) arg++;
+            else if (depth == 0 && x.is(";")) return List.of();
+        }
+        if (open <= 0 || code.get(open - 1).kind() != XqLexer.Kind.NAME) return List.of();
+        // only a literal as the whole argument: what is typed is the name or path itself
+        if (!code.get(k - 1).is("(") && !code.get(k - 1).is(",")) return List.of();
+        QName name = index.functionName(m, code.get(open - 1).text());
+        if (name == null) return List.of();
+        String param = null;
+        for (Builtins.Fn f : builtins.lookup(name, -1)) {
+            if (arg < f.params().size()) {
+                param = f.params().get(arg);
+                if (DATABASE_PARAMS.contains(param) || PATH_PARAMS.contains(param)) break;
+            }
+        }
+        if (param == null) return List.of();
+        int from = t.start() + 1;
+        String typed = m.text.substring(from, Math.min(offset, t.end()));
+        if (typed.indexOf(t.text().charAt(0)) >= 0) return List.of(); // the cursor is after the closing quote
+        RunConfig.Server server = serverFor.apply(m);
+        if (DATABASE_PARAMS.contains(param)) {
+            Range range = LspUtil.range(m, from, offset);
+            List<CompletionItem> out = new ArrayList<>();
+            for (String db : databases.names(server)) {
+                out.add(item(db, CompletionItemKind.Folder, server == null ? "database" : "database on " + server, range, db));
+            }
+            return out;
+        }
+        if (!PATH_PARAMS.contains(param) || arg == 0) return List.of();
+        // the database: a string literal as the first argument
+        Token first = code.get(open + 1);
+        if (first.kind() != XqLexer.Kind.STRING || !code.get(open + 2).is(",")) return List.of();
+        String db = first.value();
+        int slash = typed.lastIndexOf('/');
+        String folder = typed.substring(0, slash + 1);
+        Range range = LspUtil.range(m, from + slash + 1, offset);
+        List<CompletionItem> out = new ArrayList<>();
+        for (Databases.Entry e : databases.dir(server, db, folder)) {
+            CompletionItem ci = item(e.name(), e.dir() ? CompletionItemKind.Folder : CompletionItemKind.File,
+                    e.dir() ? "folder in " + db : "resource in " + db, range, e.name());
+            out.add(ci);
+        }
+        return out;
     }
 
     /** Library module URIs in the workspace; for an import without locations, the location is added. */

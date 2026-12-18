@@ -3,6 +3,7 @@
 XQuery tooling built on [BaseX](https://basex.org), for any editor:
 
 - **`basex-tools lsp`**: a language server (LSP) that checks XQuery with BaseX as you type.
+- **`basex-tools run`**: runs a query file, on your BaseX server or in-process, with errors as `file:line:column` for the editor.
 
 It is one jar that needs Java 21 or newer and **your own BaseX installation**. BaseX is not bundled: queries are checked by the same BaseX, with the same options, repository modules and databases, that you run them with.
 
@@ -82,6 +83,44 @@ Initialization options, all optional:
 | `validateDelayMs` | 400 | How long to wait after a change before checking |
 | `compile` | true | Compile main modules, not only parse them. Compiling pre-evaluates constant expressions, such as a `doc()` with a literal path |
 | `compileTimeoutMs` | 5000 | Stop compiling after this long; the parse result still counts |
+| `databaseCompletion` | true | Complete database names and resource paths in `db:` function arguments |
+
+**Database completion.** In a string argument of a built-in function, `db:get('|')` offers database names, and `db:get('books', 'shelf/|')` offers the folders and resources of that folder. They come from the server in `.basex-tools/config.json` if the project has one, else from your local databases (read only). A server that does not answer is left alone for 30 seconds, so completion never waits on it.
+
+## Running queries
+
+```sh
+basex-tools run report.xq                       # result on stdout
+basex-tools run report.xq -b limit=10 -c data/books.xml -o out/report.xml
+basex-tools run -s report                       # a scenario from .basex-tools/config.json
+```
+
+| Option | Meaning |
+|---|---|
+| `-s`, `--scenario NAME` | Run a scenario from the configuration; the file may be left out |
+| `-b`, `--bind NAME=VALUE` | An external variable, cast to its declared type (repeatable, added to the scenario's) |
+| `-c`, `--context FILE` | The context document |
+| `-o`, `--output FILE` | Write the result to a file instead of stdout |
+| `--local` | Run in this process even if a server is configured |
+| `--config FILE` | The configuration file (default: the nearest `.basex-tools/config.json` above the query) |
+
+Errors are printed as `FILE:LINE:COLUMN: error [CODE] message`, also when they happen in an imported module. Exit status: 0 done, 1 query error, 2 usage, configuration or connection error.
+
+**Where the query runs.** If the project configures a server, the query runs there. Relative imports and `doc()` still resolve against the query file, because the file's base URI is sent with the query. Otherwise the query runs in the `basex-tools` process with your BaseX options and databases, like `basex FILE`. BaseX does not guard databases against two processes writing them, so an updating query run in-process while a BaseX server is up prints a warning: configure the server so that the query runs there.
+
+**Configuration**, in `.basex-tools/config.json` at the project root (JSON with comments and trailing commas; paths relative to the project root):
+
+```jsonc
+{
+  "server": { "host": "localhost", "port": 1984, "user": "admin", "passwordEnv": "BASEX_PASSWORD" },
+  "scenarios": [
+    { "name": "report", "query": "queries/report.xq", "bind": { "limit": 10 },
+      "context": "data/books.xml", "output": "out/report.xml" }
+  ]
+}
+```
+
+The password is read from the environment variable `passwordEnv` names, else `"password"` (keep that file out of version control), else `$BASEX_PASSWORD`. Running a file that a scenario names uses that scenario's settings; flags override them.
 
 ## Editor setup
 
@@ -91,6 +130,8 @@ Initialization options, all optional:
 vim.lsp.config("basex_ls", { cmd = { "basex-tools", "lsp" }, filetypes = { "xquery" }, root_markers = { ".basex", ".git" } })
 vim.lsp.enable("basex_ls")
 ```
+
+To run the current file from an editor, make a task of `basex-tools run "$FILE"` (Zed: `$ZED_FILE`); the `file:line:column` errors are links.
 
 **Zed**: an extension is planned. Syntax highlighting comes from a tree-sitter grammar in that extension, not from this server.
 

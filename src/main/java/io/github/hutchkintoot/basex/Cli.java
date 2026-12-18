@@ -1,9 +1,17 @@
 package io.github.hutchkintoot.basex;
 
+import io.github.hutchkintoot.basex.core.RunConfig;
+import io.github.hutchkintoot.basex.core.Runner;
 import io.github.hutchkintoot.basex.lsp.XQueryLanguageServer;
 
+import java.io.BufferedOutputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The commands, run once BaseX is on the class path (see {@link Main}). */
 public final class Cli {
@@ -21,6 +29,7 @@ public final class Cli {
                 XQueryLanguageServer.launch(System.in, System.out);
                 yield -1;
             }
+            case "run" -> run(args.subList(1, args.size()));
             case "version", "--version" -> {
                 System.out.println("basex-tools " + VERSION + " (BaseX " + org.basex.util.Prop.VERSION + ", " + basexHome() + ")");
                 yield 0;
@@ -28,6 +37,7 @@ public final class Cli {
             default -> {
                 System.err.println("""
                         usage: basex-tools lsp        (language server on stdio)
+                               basex-tools run [FILE] [options]
                                basex-tools version
 
                         BaseX: $BASEX_HOME, else the installation of the basex command on the PATH.""");
@@ -35,6 +45,100 @@ public final class Cli {
             }
         };
         if (rc >= 0) System.exit(rc);
+    }
+
+    static final String RUN_USAGE = """
+            usage: basex-tools run [FILE] [options]
+
+            Runs an XQuery file: on the BaseX server in .basex-tools/config.json if there is
+            one, else in this process with your BaseX options and databases.
+
+              -s, --scenario NAME   a scenario from .basex-tools/config.json (FILE may be left out)
+              -b, --bind NAME=VALUE an external variable (repeatable; added to the scenario's)
+              -c, --context FILE    the context document
+              -o, --output FILE     write the result to FILE instead of stdout
+              --local               run in this process even if a server is configured
+              --config FILE         the configuration file (default: the nearest one above FILE)
+
+            Errors are printed as FILE:LINE:COLUMN: error [CODE] message.
+            Exit status: 0 done, 1 query error, 2 usage, configuration or connection error.""";
+
+    static int run(List<String> args) {
+        Path file = null, context = null, output = null, configFile = null;
+        String scenarioName = null;
+        boolean local = false;
+        Map<String, Object> bind = new LinkedHashMap<>();
+        try {
+            for (int i = 0; i < args.size(); i++) {
+                String a = args.get(i);
+                switch (a) {
+                    case "-h", "--help" -> {
+                        System.out.println(RUN_USAGE);
+                        return 0;
+                    }
+                    case "-s", "--scenario" -> scenarioName = value(args, ++i, a);
+                    case "-b", "--bind" -> {
+                        var e = Runner.binding(value(args, ++i, a));
+                        bind.put(e.getKey(), e.getValue());
+                    }
+                    case "-c", "--context" -> context = Path.of(value(args, ++i, a)).toAbsolutePath();
+                    case "-o", "--output" -> output = Path.of(value(args, ++i, a)).toAbsolutePath();
+                    case "--config" -> configFile = Path.of(value(args, ++i, a)).toAbsolutePath();
+                    case "--local" -> local = true;
+                    default -> {
+                        if (a.startsWith("-") || file != null) throw new IllegalArgumentException("unexpected argument: " + a);
+                        file = Path.of(a).toAbsolutePath().normalize();
+                    }
+                }
+            }
+            if (file == null && scenarioName == null) throw new IllegalArgumentException("give a query FILE or a --scenario");
+
+            RunConfig config = configFile != null ? RunConfig.load(configFile)
+                    : RunConfig.find(file != null ? file : Path.of("").toAbsolutePath());
+            RunConfig.Scenario sc = null;
+            if (config != null) sc = config.scenario(file, scenarioName);
+            if (scenarioName != null && sc == null) {
+                throw new IllegalArgumentException("no scenario '" + scenarioName + "'" + (config == null ? ": no " + RunConfig.DIR + "/" + RunConfig.FILE + " found" : " in " + config.file));
+            }
+            if (sc != null) {
+                System.err.println("scenario " + sc.name() + " (" + config.file + ")");
+                if (file == null) file = sc.query();
+                Map<String, Object> merged = new LinkedHashMap<>(sc.bind());
+                merged.putAll(bind);
+                bind = merged;
+                if (context == null) context = sc.context();
+                if (output == null) output = sc.output();
+            }
+            if (!Files.isRegularFile(file)) throw new IllegalArgumentException("no such file: " + file);
+            RunConfig.Server server = local || config == null ? null : config.server;
+
+            org.basex.core.Context ctx = new org.basex.core.Context();
+            OutputStream out = new BufferedOutputStream(System.out);
+            try {
+                new Runner(ctx, System.err).run(new Runner.Request(file, bind, context, output), server, out);
+            } finally {
+                out.flush();
+                ctx.close();
+            }
+            if (output != null) System.err.println("wrote " + output);
+            return 0;
+        } catch (Runner.RunException e) {
+            System.out.flush();
+            System.err.println(e.getMessage());
+            return 1;
+        } catch (IllegalArgumentException | RunConfig.ConfigException e) {
+            System.err.println("basex-tools run: " + e.getMessage());
+            if (e instanceof IllegalArgumentException) System.err.println("(basex-tools run --help for usage)");
+            return 2;
+        } catch (java.io.IOException e) {
+            System.err.println("basex-tools run: " + e.getMessage());
+            return 2;
+        }
+    }
+
+    private static String value(List<String> args, int i, String option) {
+        if (i >= args.size()) throw new IllegalArgumentException(option + " needs a value");
+        return args.get(i);
     }
 
     /** Where the BaseX classes in use come from. */
