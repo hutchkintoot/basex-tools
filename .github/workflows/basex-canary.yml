@@ -1,0 +1,84 @@
+# Tests basex-tools against the newest BaseX release and snapshot, and opens an issue
+# labelled basex-update when there is something to do. See UPGRADING.md.
+name: BaseX canary
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [release, snapshot]
+    # a snapshot is early warning, not a gate
+    continue-on-error: ${{ matrix.channel == 'snapshot' }}
+    name: BaseX ${{ matrix.channel }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Find the newest BaseX
+        id: v
+        run: |
+          pom=$(mvn -B -q help:evaluate -Dexpression=basex.version -DforceStdout)
+          if [ "${{ matrix.channel }}" = release ]; then
+            v=$(curl -fsS https://repo1.maven.org/maven2/org/basex/basex/maven-metadata.xml | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+            args="-Dbasex.version=$v"
+          else
+            v=$(curl -fsS https://files.basex.org/maven/org/basex/basex/maven-metadata.xml \
+                | sed -n 's:.*<version>\(.*-SNAPSHOT\)</version>.*:\1:p' | sort -V | tail -1)
+            args="-Pbasex-snapshots -U -Dbasex.version=$v"
+          fi
+          # only a version newer than the one built against is news (13.2-SNAPSHOT after 13.2 is not)
+          base=${v%-SNAPSHOT}
+          todo=false
+          if [ -n "$v" ] && [ "$base" != "$pom" ] && [ "$(printf '%s\n%s\n' "$pom" "$base" | sort -V | tail -1)" = "$base" ]; then todo=true; fi
+          echo "pom=$pom version=$v todo=$todo"
+          { echo "version=$v"; echo "pom=$pom"; echo "args=$args"; echo "todo=$todo"; } >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        id: test
+        if: steps.v.outputs.todo == 'true'
+        run: |
+          set -o pipefail
+          mvn -B verify ${{ steps.v.outputs.args }} 2>&1 | tee build.log
+
+      - name: Open or update the issue
+        if: always() && steps.v.outputs.todo == 'true' && steps.test.outcome != 'skipped'
+        run: |
+          v='${{ steps.v.outputs.version }}'
+          if [ '${{ steps.test.outcome }}' = success ]; then
+            result="The tests pass with BaseX $v."
+          else
+            result="The tests fail with BaseX $v:"$'\n\n```\n'"$(grep -E 'Tests run:|ERROR\]  |COMPILATION|cannot find symbol|location:' build.log | head -60)"$'\n```'
+          fi
+          if [ '${{ matrix.channel }}' = release ]; then
+            todo="Follow UPGRADING.md to move from BaseX ${{ steps.v.outputs.pom }} to $v."
+          else
+            todo="Early warning: snapshot builds change daily. Fix what is clear now; the release canary decides."
+          fi
+          body="$result"$'\n\n'"$todo"$'\n\n'"Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          title="BaseX $v"
+          gh label create basex-update --color 0e8a16 --description "A new BaseX version to support" 2>/dev/null || true
+          n=$(gh issue list --state open --label basex-update --search "\"$title\" in:title" --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then
+            # an open issue hears again only about failures
+            [ '${{ steps.test.outcome }}' = success ] || gh issue comment "$n" --body "$body"
+          else
+            gh issue create --title "$title" --label basex-update --body "$body"
+          fi

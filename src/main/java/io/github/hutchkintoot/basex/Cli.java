@@ -1,5 +1,6 @@
 package io.github.hutchkintoot.basex;
 
+import io.github.hutchkintoot.basex.core.Compat;
 import io.github.hutchkintoot.basex.core.RunConfig;
 import io.github.hutchkintoot.basex.core.Runner;
 import io.github.hutchkintoot.basex.lsp.XQueryLanguageServer;
@@ -29,9 +30,12 @@ public final class Cli {
                 XQueryLanguageServer.launch(System.in, System.out);
                 yield -1;
             }
-            case "run" -> run(args.subList(1, args.size()));
+            case "run" -> {
+                if (Compat.status() == Compat.Status.TOO_OLD) System.err.println("basex-tools: warning: " + Compat.warning());
+                yield run(args.subList(1, args.size()));
+            }
             case "version", "--version" -> {
-                System.out.println("basex-tools " + VERSION + " (BaseX " + org.basex.util.Prop.VERSION + ", " + basexHome() + ")");
+                System.out.println("basex-tools " + VERSION + " (BaseX " + Compat.basexVersion() + ", " + Compat.describe() + ", " + basexHome() + ")");
                 yield 0;
             }
             default -> {

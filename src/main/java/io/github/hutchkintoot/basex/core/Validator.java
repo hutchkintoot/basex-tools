@@ -123,7 +123,11 @@ public final class Validator implements AutoCloseable {
         try (QueryContext qc = new QueryContext(env.context())) {
             qc.modules.resolver = (loc, nsUri, base) -> openBuffer(loc, base == null ? null : org.basex.util.Token.string(base.string()), m.uri);
             org.basex.query.scope.AModule parsed = m.xq.isLibrary() ? qc.parseLibrary(m.text, path, null) : qc.parseMain(m.text, path, null);
-            links = VarLinks.collect(m, qc, parsed, path);
+            try {
+                links = VarLinks.collect(m, qc, parsed, path);
+            } catch (LinkageError e) {
+                Compat.degraded("exact local variable resolution", e); // callers use the token-based scopes
+            }
         } catch (QueryException | RuntimeException | StackOverflowError e) {
             // not parseable: callers fall back to the token-based scopes
         }

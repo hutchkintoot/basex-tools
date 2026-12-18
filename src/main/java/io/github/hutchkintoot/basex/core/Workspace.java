@@ -175,6 +175,7 @@ public final class Workspace {
             Set<URI> found = new LinkedHashSet<>();
             for (Path root : roots) scan(root, found);
             s = new ArrayList<>(found);
+            s.sort(null); // the file system's order varies: keep results stable
             scanned = s;
             scannedAt = System.currentTimeMillis();
         }

@@ -108,6 +108,12 @@ class CompleterTest {
     void annotations() {
         List<String> l = labels("declare %|");
         assertTrue(l.containsAll(List.of("private", "rest:path", "rest:GET")), l.toString());
+        // the rest come from BaseX itself
+        assertTrue(l.containsAll(List.of("basex:memo", "unit:test", "output:indent")), l.toString());
+        assertEquals(1, l.stream().filter("private"::equals).count(), "no duplicates");
+        assertEquals("rest:path(\"${1:/path}\")", item("declare %|", "rest:path").getTextEdit().getLeft().getNewText());
+        assertEquals("output:indent(\"${1:value}\")", item("declare %|", "output:indent").getTextEdit().getLeft().getNewText());
+        assertEquals("unit:test", item("declare %|", "unit:test").getTextEdit().getLeft().getNewText());
     }
 
     @Test
