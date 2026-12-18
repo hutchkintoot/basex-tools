@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import io.github.hutchkintoot.basex.Cli;
 import io.github.hutchkintoot.basex.core.BaseXEnv;
 import io.github.hutchkintoot.basex.core.Builtins;
+import io.github.hutchkintoot.basex.core.Compat;
 import io.github.hutchkintoot.basex.core.Databases;
 import io.github.hutchkintoot.basex.core.Occurrences;
 import io.github.hutchkintoot.basex.core.RunConfig;
@@ -114,8 +115,17 @@ public final class XQueryLanguageServer implements LanguageServer, LanguageClien
         caps.setReferencesProvider(true);
         caps.setDocumentHighlightProvider(true);
         caps.setRenameProvider(new RenameOptions(true));
-        ServerInfo info = new ServerInfo("basex-tools", Cli.VERSION + " (BaseX " + org.basex.util.Prop.VERSION + ")");
+        ServerInfo info = new ServerInfo("basex-tools", Cli.VERSION + " (BaseX " + Compat.basexVersion() + ")");
         return CompletableFuture.completedFuture(new InitializeResult(caps, info));
+    }
+
+    @Override
+    public void initialized(InitializedParams params) {
+        Compat.onDegraded(this::log);
+        String warning = Compat.warning();
+        if (warning == null || client == null) return;
+        if (Compat.status() == Compat.Status.TOO_OLD) client.showMessage(new MessageParams(MessageType.Warning, warning));
+        else client.logMessage(new MessageParams(MessageType.Info, warning));
     }
 
     private record ConfigAt(long at, RunConfig config) {}

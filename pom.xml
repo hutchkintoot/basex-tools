@@ -39,7 +39,9 @@
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- The BaseX built and tested against, and the oldest one supported (see UPGRADING.md) -->
     <basex.version>13.2</basex.version>
+    <basex.min.version>13.1</basex.min.version>
     <lsp4j.version>1.0.0</lsp4j.version>
   </properties>
 
@@ -68,6 +70,17 @@
     <resources>
       <resource>
         <directory>src/main/resources</directory>
+        <excludes>
+          <exclude>**/basex-tools.properties</exclude>
+        </excludes>
+      </resource>
+      <!-- only this file is filtered: it records the supported BaseX versions -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>**/basex-tools.properties</include>
+        </includes>
       </resource>
       <!-- licence files travel inside the jars, under META-INF/basex-tools/ -->
       <resource>
@@ -149,6 +162,18 @@
   </build>
 
   <profiles>
+    <!-- BaseX snapshot builds, for testing ahead of a release: mvn verify -Pbasex-snapshots -Dbasex.version=13.3-SNAPSHOT -->
+    <profile>
+      <id>basex-snapshots</id>
+      <repositories>
+        <repository>
+          <id>basex-snapshots</id>
+          <url>https://files.basex.org/maven</url>
+          <releases><enabled>false</enabled></releases>
+          <snapshots><enabled>true</enabled></snapshots>
+        </repository>
+      </repositories>
+    </profile>
     <!--
       Release to Maven Central: mvn deploy -P release
       Adds the sources and javadoc jars, signs every file with GPG and uploads the bundle to the Central Portal

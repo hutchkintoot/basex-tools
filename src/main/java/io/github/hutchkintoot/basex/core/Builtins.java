@@ -66,6 +66,7 @@ public final class Builtins {
             try {
                 fn = fn(f.definition(), links);
             } catch (RuntimeException | LinkageError e) {
+                Compat.degraded("the signatures of some built-in functions", e);
                 continue; // a function this version describes differently: leave it out
             }
             byName.computeIfAbsent(fn.name(), k -> new ArrayList<>()).add(fn);
@@ -113,6 +114,11 @@ public final class Builtins {
     /** All built-in functions in a namespace. */
     public List<Fn> inNamespace(String uri) {
         return Collections.unmodifiableList(byUri.getOrDefault(uri, List.of()));
+    }
+
+    /** Every built-in function, in BaseX's order. */
+    public List<Fn> all() {
+        return byName.values().stream().flatMap(List::stream).toList();
     }
 
     public int size() {

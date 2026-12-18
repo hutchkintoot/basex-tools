@@ -66,6 +66,9 @@ public final class Databases {
             // a missing database is an ordinary answer; a server that is down is paused
             if (server != null && !(e instanceof org.basex.core.BaseXException)) failedAt.put(source, now);
             result = "";
+        } catch (LinkageError e) {
+            Compat.degraded("database completion", e);
+            return List.of();
         }
         List<String> lines = result.isEmpty() ? List.of() : List.of(result.split("\n"));
         cache.put(key, new Cached(now, lines));

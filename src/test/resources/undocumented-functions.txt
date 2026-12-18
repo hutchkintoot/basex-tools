@@ -1,0 +1,25 @@
+# Built-in functions of BaseX without an entry in doc-links.tsv (docs.basex.org has no section for them).
+# Checked by BuiltinsTest. See UPGRADING.md.
+admin:close-sessions
+bit:and
+bit:count
+bit:not
+bit:or
+bit:rotate
+bit:shift
+bit:signed
+bit:test
+bit:unsigned
+bit:xor
+crypto:derive
+crypto:equal
+crypto:export-key
+crypto:generate-key
+crypto:hash-password
+crypto:random-bytes
+crypto:sign
+crypto:thumbprint
+crypto:verify
+crypto:verify-password
+fn:generate
+fn:update

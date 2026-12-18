@@ -1,6 +1,7 @@
 package io.github.hutchkintoot.basex.lsp;
 
 import io.github.hutchkintoot.basex.core.Builtins;
+import io.github.hutchkintoot.basex.core.Compat;
 import io.github.hutchkintoot.basex.core.Databases;
 import io.github.hutchkintoot.basex.core.QName;
 import io.github.hutchkintoot.basex.core.RunConfig;
@@ -305,7 +306,8 @@ final class Completer {
         return out;
     }
 
-    private static final String[][] ANNOTATIONS = {
+    /** Hand-written snippets for annotations whose arguments deserve better placeholders than "value". */
+    private static final String[][] ANNOTATION_SNIPPETS = {
             {"private", "private"}, {"public", "public"}, {"updating", "updating"},
             {"rest:path", "rest:path(\"${1:/path}\")"}, {"rest:GET", "rest:GET"}, {"rest:POST", "rest:POST"},
             {"rest:PUT", "rest:PUT"}, {"rest:DELETE", "rest:DELETE"}, {"rest:HEAD", "rest:HEAD"},
@@ -313,12 +315,50 @@ final class Completer {
             {"rest:query-param", "rest:query-param(\"${1:name}\", \"{\\$${2:name}}\")"},
             {"rest:form-param", "rest:form-param(\"${1:name}\", \"{\\$${2:name}}\")"},
             {"rest:header-param", "rest:header-param(\"${1:name}\", \"{\\$${2:name}}\")"},
+            {"rest:cookie-param", "rest:cookie-param(\"${1:name}\", \"{\\$${2:name}}\")"},
             {"rest:error", "rest:error(\"${1:*}\")"}, {"output:method", "output:method(\"${1:json}\")"},
             {"basex:inline", "basex:inline"}, {"basex:lazy", "basex:lazy"}, {"basex:lock", "basex:lock(\"${1:name}\")"},
             {"perm:allow", "perm:allow(\"${1:group}\")"}, {"perm:check", "perm:check(\"${1:/path}\", \"{\\$${2:perm}}\")"},
             {"ws:connect", "ws:connect(\"${1:/path}\")"}, {"ws:message", "ws:message(\"${1:/path}\", \"{\\$${2:message}}\")"},
             {"ws:close", "ws:close(\"${1:/path}\")"},
     };
+
+    /**
+     * The annotations of the BaseX in use, so that new ones appear without a change here:
+     * the hand-written snippet if there is one, else placeholders for the required arguments.
+     */
+    private static final String[][] ANNOTATIONS = annotationList();
+
+    private static String[][] annotationList() {
+        Map<String, String> snippets = new LinkedHashMap<>();
+        for (String[] a : ANNOTATION_SNIPPETS) snippets.put(a[0], a[1]);
+        Map<String, String> out = new LinkedHashMap<>();
+        try {
+            for (org.basex.query.ann.Annotation a : org.basex.query.ann.Annotation.values()) {
+                String name = org.basex.util.Token.string(a.name.string());
+                if (name.startsWith("xq:")) name = name.substring(3);
+                String snippet = snippets.get(name);
+                if (snippet == null) {
+                    StringBuilder sb = new StringBuilder(name);
+                    int required = a.minMax[0];
+                    for (int i = 0; i < required; i++) {
+                        sb.append(i == 0 ? "(" : ", ");
+                        var type = i < a.params.length ? a.params[i] : a.params[a.params.length - 1];
+                        boolean string = type.toString().equals("xs:string");
+                        sb.append(string ? "\"${" + (i + 1) + ":value}\"" : "${" + (i + 1) + ":1}");
+                    }
+                    if (required > 0) sb.append(')');
+                    snippet = sb.toString();
+                }
+                out.put(name, snippet);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Compat.degraded("the list of annotations from BaseX", e);
+            out.clear();
+        }
+        if (out.isEmpty()) out.putAll(snippets);
+        return out.entrySet().stream().map(e -> new String[] {e.getKey(), e.getValue()}).toArray(String[][]::new);
+    }
 
     private static List<CompletionItem> annotations(Range range) {
         return keywords(ANNOTATIONS, range).stream().peek(ci -> ci.setKind(CompletionItemKind.Property)).toList();

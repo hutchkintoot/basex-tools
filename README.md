@@ -28,6 +28,10 @@ The jar finds BaseX itself, in this order:
 
 It loads `BaseX.jar` together with `lib/*.jar` and `lib/custom/*.jar`, as the `basex` script does. BaseX reads its configuration (`.basex`) the way it always does: from the working directory or one of its parents, else from the installation folder.
 
+### BaseX versions
+
+basex-tools uses BaseX's own parser and function catalogue, so each release is built and tested against one BaseX version and supports it back to a floor: currently **BaseX 13.1 to 13.2**. `basex-tools version` says whether your BaseX is in that range. Outside it, basex-tools still runs: with an older BaseX the editor shows a warning, and with a newer one a note goes to the server log. If your BaseX lacks something a feature needs, that feature is turned off and logged instead of stopping the server. New BaseX releases are tested weekly; see [UPGRADING.md](UPGRADING.md).
+
 As a library, declare BaseX yourself; basex-tools has it as a `provided` dependency:
 
 ```xml

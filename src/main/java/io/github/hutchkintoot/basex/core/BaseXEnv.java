@@ -36,7 +36,11 @@ public final class BaseXEnv implements AutoCloseable, ModuleIndex.Repo {
     public BaseXEnv(Context ctx) {
         this.ctx = ctx;
         Map<String, String> ns = new LinkedHashMap<>();
-        for (int i = 0; i < NSGlobal.NS.size(); i++) ns.put(Token.string(NSGlobal.NS.name(i)), Token.string(NSGlobal.NS.value(i)));
+        try {
+            for (int i = 0; i < NSGlobal.NS.size(); i++) ns.put(Token.string(NSGlobal.NS.name(i)), Token.string(NSGlobal.NS.value(i)));
+        } catch (RuntimeException | LinkageError e) {
+            Compat.degraded("the list of predeclared namespaces", e);
+        }
         this.predeclared = Collections.unmodifiableMap(ns);
     }
 
@@ -62,6 +66,8 @@ public final class BaseXEnv implements AutoCloseable, ModuleIndex.Repo {
             }
         } catch (RuntimeException e) {
             // an unreadable repository is the same as an empty one
+        } catch (LinkageError e) {
+            Compat.degraded("module lookup in the BaseX repository", e);
         }
         List<URI> files = List.copyOf(out);
         repoCache.put(moduleUri, new Cached(now, files));
