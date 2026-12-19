@@ -53,10 +53,13 @@ public final class Cli {
 
     static final String RUN_USAGE = """
             usage: basex-tools run [FILE] [options]
+                   basex-tools run --query TEXT [options]
 
             Runs an XQuery file: on the BaseX server in .basex-tools/config.json if there is
             one, else in this process with your BaseX options and databases.
 
+              -q, --query TEXT      run this query text instead of a file; it is taken to be
+                                    selection.xq in the current folder (base URI, errors)
               -s, --scenario NAME   a scenario from .basex-tools/config.json (FILE may be left out)
               -b, --bind NAME=VALUE an external variable (repeatable; added to the scenario's)
               -c, --context FILE    the context document
@@ -67,9 +70,12 @@ public final class Cli {
             Errors are printed as FILE:LINE:COLUMN: error [CODE] message.
             Exit status: 0 done, 1 query error, 2 usage, configuration or connection error.""";
 
+    /** The name a --query text goes by, in the current folder. */
+    static final String SELECTION = "selection.xq";
+
     static int run(List<String> args) {
         Path file = null, context = null, output = null, configFile = null;
-        String scenarioName = null;
+        String scenarioName = null, queryText = null;
         boolean local = false;
         Map<String, Object> bind = new LinkedHashMap<>();
         try {
@@ -80,6 +86,7 @@ public final class Cli {
                         System.out.println(RUN_USAGE);
                         return 0;
                     }
+                    case "-q", "--query" -> queryText = value(args, ++i, a);
                     case "-s", "--scenario" -> scenarioName = value(args, ++i, a);
                     case "-b", "--bind" -> {
                         var e = Runner.binding(value(args, ++i, a));
@@ -94,6 +101,10 @@ public final class Cli {
                         file = Path.of(a).toAbsolutePath().normalize();
                     }
                 }
+            }
+            if (queryText != null) {
+                if (file != null) throw new IllegalArgumentException("give a query FILE or --query, not both");
+                file = Path.of(SELECTION).toAbsolutePath().normalize();
             }
             if (file == null && scenarioName == null) throw new IllegalArgumentException("give a query FILE or a --scenario");
 
@@ -113,13 +124,13 @@ public final class Cli {
                 if (context == null) context = sc.context();
                 if (output == null) output = sc.output();
             }
-            if (!Files.isRegularFile(file)) throw new IllegalArgumentException("no such file: " + file);
+            if (queryText == null && !Files.isRegularFile(file)) throw new IllegalArgumentException("no such file: " + file);
             RunConfig.Server server = local || config == null ? null : config.server;
 
             org.basex.core.Context ctx = new org.basex.core.Context();
             OutputStream out = new BufferedOutputStream(System.out);
             try {
-                new Runner(ctx, System.err).run(new Runner.Request(file, bind, context, output), server, out);
+                new Runner(ctx, System.err).run(new Runner.Request(file, queryText, bind, context, output), server, out);
             } finally {
                 out.flush();
                 ctx.close();

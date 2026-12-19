@@ -68,6 +68,19 @@ class RunnerTest {
 
         e = assertThrows(Runner.RunException.class, () -> run("static.xq", Map.of(), null, server));
         assertEquals(dir.resolve("static.xq") + ":2:8: error [XPST0008] Undeclared variable: $y.", e.getMessage().replace("err:XPST", "XPST"));
+
+        // Query text: the path need not exist, but imports and doc() resolve against it.
+        assertEquals("<r n=\"6\" doc=\"3\"/>", runText("""
+                import module namespace m = "urn:m" at "lib/m.xqm";
+                <r n="{ m:twice(3) }" doc="{ count(doc('d.xml')//b) }"/>""", server));
+        e = assertThrows(Runner.RunException.class, () -> runText("let $x := 1\nreturn $y", server));
+        assertEquals(dir.resolve("selection.xq") + ":2:8", e.failure.path() + ":" + e.failure.line() + ":" + e.failure.column());
+    }
+
+    String runText(String text, RunConfig.Server server) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        runner.run(new Runner.Request(dir.resolve("selection.xq"), text, Map.of(), null, null), server, out);
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     @Test

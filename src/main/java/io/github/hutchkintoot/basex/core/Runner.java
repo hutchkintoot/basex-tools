@@ -32,11 +32,19 @@ import java.util.regex.Pattern;
  */
 public final class Runner {
 
-    /** What to run. bind values are Strings, Longs, Doubles or Booleans. */
-    public record Request(Path query, Map<String, Object> bind, Path context, Path output) {
+    /**
+     * What to run. bind values are Strings, Longs, Doubles or Booleans. text, if not null, is the
+     * query itself; query is then only its path (base URI, error locations) and need not exist.
+     */
+    public record Request(Path query, String text, Map<String, Object> bind, Path context, Path output) {
         public Request {
             query = query.toAbsolutePath().normalize();
             bind = bind == null ? Map.of() : Map.copyOf(new LinkedHashMap<>(bind));
+        }
+
+        /** Runs the query file. */
+        public Request(Path query, Map<String, Object> bind, Path context, Path output) {
+            this(query, null, bind, context, output);
         }
     }
 
@@ -71,7 +79,7 @@ public final class Runner {
 
     /** Runs on the server if one is given, else in this process; results go to the output file or out. */
     public void run(Request r, RunConfig.Server server, OutputStream out) throws RunException, IOException {
-        String text = Files.readString(r.query());
+        String text = r.text() != null ? r.text() : Files.readString(r.query());
         if (r.output() != null && r.output().getParent() != null) Files.createDirectories(r.output().getParent());
         try (OutputStream target = r.output() == null ? null : Files.newOutputStream(r.output())) {
             OutputStream o = target == null ? out : target;

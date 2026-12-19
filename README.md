@@ -97,10 +97,12 @@ Initialization options, all optional:
 basex-tools run report.xq                       # result on stdout
 basex-tools run report.xq -b limit=10 -c data/books.xml -o out/report.xml
 basex-tools run -s report                       # a scenario from .basex-tools/config.json
+basex-tools run --query 'count(doc("books.xml")//book)'
 ```
 
 | Option | Meaning |
 |---|---|
+| `-q`, `--query TEXT` | Run this query text instead of a file. It is taken to be `selection.xq` in the current folder: imports and `doc()` resolve there, and errors name that file |
 | `-s`, `--scenario NAME` | Run a scenario from the configuration; the file may be left out |
 | `-b`, `--bind NAME=VALUE` | An external variable, cast to its declared type (repeatable, added to the scenario's) |
 | `-c`, `--context FILE` | The context document |
