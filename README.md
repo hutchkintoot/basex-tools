@@ -9,7 +9,16 @@ It is one jar that needs Java 21 or newer and **your own BaseX installation**. B
 
 ## Install
 
-From source: `make install` (needs Maven). It installs `~/.local/share/basex-tools/basex-tools.jar` and the launcher `~/.local/bin/basex-tools`.
+Download `basex-tools-VERSION-all.jar` and `basex-tools` from the [latest release](https://github.com/hutchkintoot/basex-tools/releases/latest). Then:
+
+```sh
+install -D basex-tools-*-all.jar ~/.local/share/basex-tools/basex-tools.jar
+install -D -m 755 basex-tools ~/.local/bin/basex-tools
+```
+
+`SHA256SUMS` in the release lists the checksums of both files. The jar is also on Maven Central, as `io.github.hutchkintoot:basex-tools`.
+
+From source: `make install` (needs Maven). It installs the same two files.
 
 ```sh
 basex-tools version
