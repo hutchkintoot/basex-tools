@@ -7,6 +7,7 @@ import org.basex.core.BaseXException;
 import org.basex.core.Context;
 import org.basex.core.StaticOptions;
 import org.basex.core.cmd.XQuery;
+import org.basex.data.Data;
 import org.basex.io.IO;
 import org.basex.io.serial.Serializer;
 import org.basex.query.QueryException;
@@ -14,7 +15,10 @@ import org.basex.query.QueryProcessor;
 import org.basex.query.iter.Iter;
 import org.basex.query.value.item.Item;
 import org.basex.query.value.node.DBNode;
+import org.basex.util.Atts;
+import org.basex.util.Token;
 
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
@@ -92,15 +96,65 @@ public final class Runner {
     // ------------------------------------------------------------------ in this process
 
     private void runLocal(Request r, String text, OutputStream out) throws RunException, IOException {
-        String path = r.query().toString();
         warnIfServerShares(text);
+        execute(text, r.query().toString(), r.bind(), Map.of(), r.context() == null ? null : read(r.context()), out);
+    }
+
+    /**
+     * Runs a query typed at a prompt on a document, in this process, and returns the number of items
+     * in its result. The document is read anew each time. Its namespace prefixes can be used without
+     * declaring them, and element names without a prefix match in any namespace; declarations in the
+     * query win.
+     *
+     * @param query the path the query goes by (base URI, error locations); need not exist
+     * @throws IOException if the document cannot be read or is not well-formed
+     */
+    public long query(String text, Path query, Path document, OutputStream out) throws RunException, IOException {
+        DBNode doc = read(document);
+        Map<String, String> ns = namespaces(doc.data());
+        XqModule xq = XqModule.parse(text);
+        for (XqModule.Decl d : xq.decls(XqModule.DeclKind.NAMESPACE)) ns.remove(d.name());
+        for (XqModule.Import i : xq.imports) ns.remove(i.prefix());
+        ns.put("", "##any");
+        warnIfServerShares(text);
+        // Buffered: written straight to a ByteArrayOutputStream, BaseX misplaces the newlines between items.
+        OutputStream buffered = new BufferedOutputStream(out);
+        long count = execute(text, query.toAbsolutePath().normalize().toString(), Map.of(), ns, doc, buffered);
+        buffered.flush();
+        return count;
+    }
+
+    /** Parses an XML file. */
+    public static DBNode read(Path file) throws IOException {
+        return new DBNode(IO.get(file.toString()));
+    }
+
+    /** The prefixes declared anywhere in a document; where one is declared twice, the first counts. */
+    static Map<String, String> namespaces(Data data) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (int pre = 0; pre < data.meta.size; pre++) {
+            if (data.kind(pre) != Data.ELEM || !data.nsFlag(pre)) continue;
+            Atts atts = data.namespaces(pre);
+            for (int i = 0; i < atts.size(); i++) {
+                String prefix = Token.string(atts.name(i));
+                if (!prefix.isEmpty() && !prefix.equals("xml")) out.putIfAbsent(prefix, Token.string(atts.value(i)));
+            }
+        }
+        return out;
+    }
+
+    private long execute(String text, String path, Map<String, Object> bind, Map<String, String> namespaces, DBNode context,
+                         OutputStream out) throws RunException, IOException {
         try (QueryProcessor qp = new QueryProcessor(text, path, ctx, null)) {
-            for (Map.Entry<String, Object> b : r.bind().entrySet()) qp.variable(b.getKey(), b.getValue());
-            if (r.context() != null) qp.context(new DBNode(IO.get(r.context().toString())));
+            for (Map.Entry<String, String> n : namespaces.entrySet()) qp.namespace(n.getKey(), n.getValue());
+            for (Map.Entry<String, Object> b : bind.entrySet()) qp.variable(b.getKey(), b.getValue());
+            if (context != null) qp.context(context);
+            long count = 0;
             try (Serializer ser = qp.serializer(out)) {
                 Iter it = qp.iter();
-                for (Item item; (item = it.next()) != null;) ser.serialize(item);
+                for (Item item; (item = it.next()) != null; count++) ser.serialize(item);
             }
+            return count;
         } catch (QueryException e) {
             throw new RunException(failure(e, path));
         } catch (org.basex.query.QueryIOException e) {
@@ -127,7 +181,7 @@ public final class Runner {
     }
 
     private static Failure failure(QueryException e, String mainPath) {
-        String code = e.qname() == null ? null : org.basex.util.Token.string(e.qname().string());
+        String code = e.qname() == null ? null : Token.string(e.qname().string());
         String path = e.path() == null || e.path().isEmpty() ? mainPath : e.path();
         return new Failure(path, e.line(), e.column(), code, Validator.clean(e.getLocalizedMessage()));
     }

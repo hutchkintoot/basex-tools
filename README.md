@@ -4,6 +4,7 @@ XQuery tooling built on [BaseX](https://basex.org), for any editor:
 
 - **`basex-tools lsp`**: a language server (LSP) that checks XQuery with BaseX as you type.
 - **`basex-tools run`**: runs a query file, on your BaseX server or in-process, with errors as `file:line:column` for the editor.
+- **`basex-tools query`**: asks for XPath and XQuery expressions and runs them on an XML document.
 
 It is one jar that needs Java 21 or newer and **your own BaseX installation**. BaseX is not bundled: queries are checked by the same BaseX, with the same options, repository modules and databases, that you run them with.
 
@@ -136,6 +137,27 @@ Errors are printed as `FILE:LINE:COLUMN: error [CODE] message`, also when they h
 ```
 
 The password is read from the environment variable `passwordEnv` names, else `"password"` (keep that file out of version control), else `$BASEX_PASSWORD`. Running a file that a scenario names uses that scenario's settings; flags override them.
+
+## Querying a document
+
+```
+$ basex-tools query books.xml
+XPath or XQuery on books.xml (:help for help)
+books.xml> //book[@year < 1850]/title
+<title>Pride and Prejudice</title>
+<title>Jane Eyre</title>
+2 items
+books.xml> :open
+```
+
+- The document is read again for every query, so edits count once they are saved. Updating expressions change only a copy in memory, never the file.
+- The prefixes declared in the document can be used as they are, also when BaseX has a module with that prefix: in a document that binds `db`, `db:` is the document's. Where a prefix is declared twice, the first declaration counts. Element names without a prefix match in any namespace. Declarations in the query win.
+- `:open` opens the last result in the editor whose terminal this is (Zed, VS Code, Neovim, Emacs), or else prints the name of the file it wrote. `:help` lists the commands. `:quit` or Ctrl-D leaves.
+- A line ending in `\` continues on the next. Up and down recall earlier queries, which are kept in `~/.local/state/basex-tools/query-history`.
+- Queries always run in this process, not on the server. `doc()` and imports resolve from the document's folder.
+- Without a terminal, queries are read from standard input, one per line; the exit status is 1 if one failed.
+
+Line editing uses the JLine library in BaseX's `lib/` folder. Without it the prompt still works, but has no history.
 
 ## Editor setup
 

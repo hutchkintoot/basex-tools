@@ -1,5 +1,5 @@
 #!/bin/sh
-# Launcher for basex-tools: basex-tools lsp | version
+# Launcher for basex-tools: basex-tools lsp | run | query | version
 #
 # Which jar it runs:
 #   1. $BASEX_TOOLS_JAR, if set.
