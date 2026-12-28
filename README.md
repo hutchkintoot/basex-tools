@@ -23,7 +23,7 @@ From source: `make install` (needs Maven). It installs the same two files.
 
 ```sh
 basex-tools version
-# basex-tools 0.1.0 (BaseX 13.2, /home/you/.local/opt/basex/BaseX.jar)
+# basex-tools 0.2.0 (BaseX 13.2, /home/you/.local/opt/basex/BaseX.jar)
 ```
 
 The launcher picks the jar from `$BASEX_TOOLS_JAR`, then from next to the launcher, then from `~/.local/share/basex-tools/`. `JAVA` picks the java binary, and `BASEX_TOOLS_JVM_OPTS` replaces the default JVM options (`-Xss8m -XX:+UseSerialGC`).
@@ -48,7 +48,7 @@ As a library, declare BaseX yourself; basex-tools has it as a `provided` depende
 <dependency>
   <groupId>io.github.hutchkintoot</groupId>
   <artifactId>basex-tools</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 <dependency>
   <groupId>org.basex</groupId>
