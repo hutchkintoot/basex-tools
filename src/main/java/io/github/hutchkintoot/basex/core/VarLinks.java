@@ -15,6 +15,7 @@ import org.basex.query.var.Var;
 import org.basex.query.var.VarRef;
 import org.basex.util.InputInfo;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -58,13 +59,39 @@ public final class VarLinks {
     static VarLinks collect(Workspace.Module m, QueryContext qc, AModule parsed, String path) {
         Collector c = new Collector();
         if (parsed instanceof MainModule mm && mm.expr != null) mm.expr.accept(c);
-        for (StaticFunc f : qc.functions) {
+        for (StaticFunc f : functions(qc)) {
             if (samePath(f.info, path)) f.visit(c);
         }
         for (StaticVar v : qc.vars) {
             if (samePath(v.info, path)) v.visit(c);
         }
         return new VarLinks(c.resolve(m, path));
+    }
+
+    /**
+     * The declared functions of a query: {@code QueryContext.funcs}, called {@code functions} before
+     * BaseX 13.3. Looked up at run time, as one jar has to work with the user's BaseX, old or new.
+     */
+    private static final Field FUNCTIONS = functionsField();
+
+    private static Field functionsField() {
+        for (String name : new String[] {"funcs", "functions"}) {
+            try {
+                return QueryContext.class.getField(name);
+            } catch (NoSuchFieldException e) {
+                // the other name
+            }
+        }
+        throw new IllegalStateException("This BaseX is not supported: QueryContext has no field for its functions");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Iterable<StaticFunc> functions(QueryContext qc) {
+        try {
+            return (Iterable<StaticFunc>) FUNCTIONS.get(qc);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean samePath(InputInfo info, String path) {
