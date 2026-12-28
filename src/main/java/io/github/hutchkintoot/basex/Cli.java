@@ -34,6 +34,10 @@ public final class Cli {
                 if (Compat.status() == Compat.Status.TOO_OLD) System.err.println("basex-tools: warning: " + Compat.warning());
                 yield run(args.subList(1, args.size()));
             }
+            case "query" -> {
+                if (Compat.status() == Compat.Status.TOO_OLD) System.err.println("basex-tools: warning: " + Compat.warning());
+                yield QueryPrompt.main(args.subList(1, args.size()));
+            }
             case "version", "--version" -> {
                 System.out.println("basex-tools " + VERSION + " (BaseX " + Compat.basexVersion() + ", " + Compat.describe() + ", " + basexHome() + ")");
                 yield 0;
@@ -42,6 +46,7 @@ public final class Cli {
                 System.err.println("""
                         usage: basex-tools lsp        (language server on stdio)
                                basex-tools run [FILE] [options]
+                               basex-tools query FILE.xml   (prompt for queries on a document)
                                basex-tools version
 
                         BaseX: $BASEX_HOME, else the installation of the basex command on the PATH.""");
